@@ -6,7 +6,8 @@
     "build:web": "node scripts/assemble.mjs && node scripts/build-web.mjs",
     "sync": "npm run build:web && npx cap sync android",
     "apk": "npm run sync && cd android && ./gradlew assembleDebug",
-    "sync:ios": "npm run build:web && npx cap sync ios"
+    "sync:ios": "npm run build:web && npx cap sync ios",
+    "build:pwa": "node scripts/assemble.mjs && node scripts/build-pwa.mjs && python3 scripts/pwa-icons.py"
   },
   "license": "UNLICENSED",
   "dependencies": {

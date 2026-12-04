@@ -1369,6 +1369,8 @@ function gcal(title,details,time,until){
   return "https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent(title)+"&dates="+f(s)+"/"+f(e)+"&ctz=Asia/Kolkata&details="+encodeURIComponent(details)+"&recur="+encodeURIComponent("RRULE:FREQ=DAILY;UNTIL="+until.replace(/-/g,""));
 }
 let DL=null;
+const WEBAPP = !NATIVE && !(window.claude && claude.use);
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
 function renderReminders(){
   const el=$("#remCard"), Rm=S.rem, me=S.runners[S.me]||R(), p=me.profile;
   const head='<div class="card-h"><div class="ttl-row">'+tile("ty-long","bell")+'<div><h3>Reminders & notifications</h3><span class="tiny">For '+esc(p.name)+(NATIVE?" on this phone":"")+"</span></div></div>"+(NATIVE&&Rm.on?'<span class="chip ty-ok">'+ic("check","sm")+" On</span>":"")+"</div>";
@@ -1385,23 +1387,32 @@ function renderReminders(){
     return;
   }
   const until=p.raceDate||RACE_DATE;
-  el.innerHTML=head+'<p class="small muted">Each link opens Google Calendar with a daily reminder till race day. Tap Save there. The Android app sends these as phone notifications.</p><div class="row">'+
+  const calBtn='<button class="btn grad" type="button" data-act="ics">'+ic("cal","sm")+(IS_IOS?" Add reminders to iPhone Calendar":" Add reminders to my calendar")+"</button>";
+  el.innerHTML=head+(WEBAPP?'<p class="small muted">Puts every training session, tomorrow\'s plan at 8:30 pm, water at 11 am and 4 pm, and sleep at 10 pm into your phone\'s Calendar till race day, each with an alert. '+(IS_IOS?"On iPhone, tap <b>Add All</b> when the Calendar screen opens.":"Open the downloaded file to add it.")+'</p><div class="row">'+calBtn+'</div><p class="small muted">Or add single daily reminders to Google Calendar:</p>':'<p class="small muted">Each link opens Google Calendar with a daily reminder till race day. Tap Save there. The Android app sends these as phone notifications.</p>')+'<div class="row">'+
     '<a class="btn grad small" target="_blank" rel="noopener" href="'+gcal("YHM: today's workout","Open YHM Coach to see today's run, strength or rest day.",p.remind||"05:45",until)+'">'+ic("shoe","sm")+" Workout "+esc(p.remind||"05:45")+"</a>"+
     '<a class="btn ghost small" target="_blank" rel="noopener" href="'+gcal("YHM: tomorrow's plan","Check tomorrow's session in YHM Coach and lay out your kit.","20:30",until)+'">'+ic("cal","sm")+" Tomorrow's plan 8:30 pm</a>"+
     '<a class="btn ghost small" target="_blank" rel="noopener" href="'+gcal("YHM: drink water","A glass of water. Count it in YHM Coach.","11:00",until)+'">'+ic("drop","sm")+" Water 11 am</a>"+
     '<a class="btn ghost small" target="_blank" rel="noopener" href="'+gcal("YHM: drink water","A glass of water. Count it in YHM Coach.","16:00",until)+'">'+ic("drop","sm")+" Water 4 pm</a>"+
     '<a class="btn ghost small" target="_blank" rel="noopener" href="'+gcal("YHM: lights out","Sleep 7–8 h. Lay out your running kit for tomorrow.","22:00",until)+'">'+ic("moon","sm")+" Sleep 10 pm</a>"+
-    (DL?'<button class="btn ghost small" type="button" data-act="ics">'+ic("cal","sm")+" Full plan (.ics)</button>":"")+"</div>";
+    (DL&&!WEBAPP?'<button class="btn ghost small" type="button" data-act="ics">'+ic("cal","sm")+" Full plan (.ics)</button>":"")+"</div>";
 }
 function downloadIcs(){
   const p=R().profile, [h,m]=hm(p.remind), t=today();
   const L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//YHM Coach//EN","CALSCALE:GREGORIAN"];
   const stamp=new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z", utc=x=>x.toISOString().replace(/[-:]/g,"").slice(0,15)+"Z";
   const icsEsc=s=>String(s).replace(/[\\,;]/g,x=>"\\"+x).replace(/\n/g,"\\n");
-  for(const w of PLAN.weeks) for(const d of w.days){ if(d.date<t||d.type==="rest") continue;
-    const s=new Date(d.date); s.setHours(h,m,0,0);
-    L.push("BEGIN:VEVENT","UID:yhm-"+R().id+"-"+iso(d.date)+"@yhmcoach","DTSTAMP:"+stamp,"DTSTART:"+utc(s),"DTEND:"+utc(new Date(s.getTime()+30*60000)),"SUMMARY:"+icsEsc("YHM: "+d.title),"DESCRIPTION:"+icsEsc(d.steps.join("\n")),"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+icsEsc(d.title),"TRIGGER:-PT5M","END:VALARM","END:VEVENT"); }
+  const ev=(uid,start,mins,title,desc,rrule)=>L.push("BEGIN:VEVENT","UID:"+uid+"@yhmcoach","DTSTAMP:"+stamp,"DTSTART:"+utc(start),"DTEND:"+utc(new Date(start.getTime()+mins*60000)),...(rrule?["RRULE:"+rrule]:[]),"SUMMARY:"+icsEsc(title),"DESCRIPTION:"+icsEsc(desc),"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+icsEsc(title),"TRIGGER:-PT0M","END:VALARM","END:VEVENT");
+  for(const w of PLAN.weeks) for(const d of w.days){ if(d.date<t) continue;
+    if(d.type!=="rest"){ const s=new Date(d.date); s.setHours(h,m,0,0); ev("yhm-"+R().id+"-"+iso(d.date),s,30,"YHM: "+d.title,d.steps.join("\n")); }
+    if(WEBAPP){ const prev=addDays(d.date,-1); if(prev>=t){ const e=new Date(prev); e.setHours(20,30,0,0); ev("yhm-tom-"+R().id+"-"+iso(d.date),e,10,"Tomorrow: "+d.title,(TOM_TIP[d.type]||TOM_TIP.easy)(d)); } } }
+  if(WEBAPP){ const until=(p.raceDate||RACE_DATE).replace(/-/g,"")+"T235959Z", at=(hh,mm)=>{ const x=new Date(t); x.setHours(hh,mm,0,0); return x; };
+    ev("yhm-water-am-"+R().id,at(11,0),5,"YHM: drink water 💧","A glass of water. Count it in YHM Coach.","FREQ=DAILY;UNTIL="+until);
+    ev("yhm-water-pm-"+R().id,at(16,0),5,"YHM: drink water 💧","A glass of water. Count it in YHM Coach.","FREQ=DAILY;UNTIL="+until);
+    ev("yhm-sleep-"+R().id,at(22,0),5,"YHM: lights out 🌙","Sleep 7–8 h. Lay out your running kit for tomorrow.","FREQ=DAILY;UNTIL="+until); }
   L.push("END:VCALENDAR");
+  if(!DL){ const blob=new Blob([L.join("\r\n")],{type:"text/calendar"}), url=URL.createObjectURL(blob), a=document.createElement("a");
+    a.href=url; a.download="yhm-training-plan.ics"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+    toast(IS_IOS?"Tap Add All to put the reminders in your Calendar":"Open the downloaded file to add the reminders"); return; }
   DL.save({filename:"yhm-training-plan.ics",data:L.join("\r\n")}).then(()=>toast("Saved. Open the file to add it to your calendar"),e=>{ if(e&&e.code!=="cancelled"&&e.code!=="declined") toast("Couldn't save the file here. Use the reminder links instead"); });
 }
 
