@@ -3,7 +3,7 @@
 // - the same page as the Android app (www/index.html), with the bundled offline fonts
 // - a web app manifest, iPhone home-screen tags and icons
 // - a service worker so it opens offline
-// - an "Add to Home Screen" hint for iPhone Safari
+// - an install pop-up: Android (Google Play / install), iPhone Safari (Add to Home Screen), other iPhone browsers (open in Safari)
 // Run: npm run build:pwa (assembles the page, builds docs/app, then draws the icons)
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 
@@ -17,21 +17,104 @@ const VERSION = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
 let page = readFileSync('www/index.html', 'utf8');
 page = page.replace(/<link id="gfonts"[^>]*>/, '<link rel="stylesheet" href="fonts.css">');
 
+const PLAY = 'https://play.google.com/store/apps/details?id=com.yavatmalhealthmarathon.coach';
+const shareSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+const plusSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-3px"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+const dotsSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="vertical-align:-3px"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+// Install pop-up shown when the link is opened: Android (install / Google Play), iPhone Safari (Add to Home Screen),
+// iPhone in other browsers or in-app browsers (open in Safari). Hidden once installed; "Later" hides it for 2 days.
 const installHint = `
-<div id="iosInstall" hidden style="position:fixed;left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:40;background:#121512;color:#fff;border:1px solid #AED432;border-radius:18px;padding:14px 14px 14px 16px;box-shadow:0 12px 32px rgba(0,0,0,.35);font:15px/1.4 Montserrat,system-ui,sans-serif;max-width:560px;margin:0 auto">
-  <button type="button" id="iosInstallX" aria-label="Close" style="position:absolute;top:6px;right:8px;border:0;background:none;color:#AED432;font-size:22px;cursor:pointer">×</button>
-  <b style="display:block;color:#D7E21F;margin-bottom:4px">Install YHM Coach on your iPhone</b>
-  Tap <b>Share</b>
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D7E21F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
-  in Safari, then <b>Add to Home Screen</b>.
-</div>
+<style>
+#yhmInst{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(10,12,10,.62);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);font:15px/1.45 Montserrat,system-ui,sans-serif;animation:yiF .25s ease}
+#yhmInst[hidden]{display:none!important}
+#yhmInst .sh{width:100%;max-width:480px;max-height:92vh;overflow:auto;background:#121512;color:#fff;border-radius:24px 24px 0 0;padding:0 0 calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px rgba(0,0,0,.4);animation:yiU .32s cubic-bezier(.2,.9,.3,1)}
+@media(min-width:560px){#yhmInst{align-items:center}#yhmInst .sh{border-radius:24px;padding-bottom:18px}}
+#yhmInst .top{background:#fff;border-radius:24px 24px 0 0;padding:16px 18px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;position:relative}
+#yhmInst .top img.y{width:min(78%,300px);height:auto}
+#yhmInst .pw{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#5a6357}
+#yhmInst .pw img{height:30px;width:auto}
+#yhmInst .x{position:absolute;top:8px;right:10px;width:34px;height:34px;border:0;border-radius:50%;background:#eef1ea;color:#121512;font-size:20px;line-height:1;cursor:pointer}
+#yhmInst .bd{padding:16px 20px 4px}
+#yhmInst h2{margin:0 0 4px;font-size:20px;font-weight:800;color:#D7E21F}
+#yhmInst p{margin:0 0 12px;color:#d9ddd5}
+#yhmInst ol{margin:0 0 14px;padding:0;list-style:none;counter-reset:s}
+#yhmInst li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;padding:10px 12px;margin-bottom:8px;background:#1d221c;border:1px solid #2c332b;border-radius:14px}
+#yhmInst li:before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:#AED432;color:#121512;font-weight:800;display:grid;place-items:center;font-size:14px}
+#yhmInst li b{color:#fff}
+#yhmInst .ic{display:inline-flex;align-items:center;justify-content:center;background:#2c332b;border-radius:8px;padding:2px 6px;color:#AED432;margin:0 2px}
+#yhmInst .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;border:0;border-radius:14px;padding:14px 16px;margin-bottom:10px;font:700 16px Montserrat,system-ui,sans-serif;cursor:pointer;text-decoration:none}
+#yhmInst .pri{background:linear-gradient(90deg,#D7E21F,#7DC243);color:#121512}
+#yhmInst .sec{background:#fff;color:#121512}
+#yhmInst .gho{background:transparent;color:#AED432;border:1px solid #3a4338}
+#yhmInst .note{font-size:12.5px;color:#a9b0a5;margin:2px 0 10px}
+#yhmInst .arrow{position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);color:#D7E21F;font-size:30px;animation:yiB 1s ease-in-out infinite;pointer-events:none}
+@keyframes yiF{from{opacity:0}}@keyframes yiU{from{transform:translateY(40px);opacity:0}}@keyframes yiB{50%{transform:translate(-50%,6px)}}
+</style>
+<div id="yhmInst" hidden role="dialog" aria-modal="true" aria-labelledby="yhmInstT"><div class="sh">
+  <div class="top"><button type="button" class="x" data-i="later" aria-label="Close">×</button>
+    <img class="y" src="img/yhm-logo.webp" alt="Yavatmal Health Marathon 2027" width="1200" height="298">
+    <div class="pw">Powered by <img src="img/avaada.webp" alt="Avaada Group" width="600" height="207"></div></div>
+  <div class="bd" id="yhmInstB"></div>
+</div></div>
 <script>
 (function(){
-  var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-  var standalone=window.navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
-  var seen=false; try{ seen=localStorage.getItem("yhm-ios-hint")==="1"; }catch(e){}
-  if(ios&&!standalone&&!seen){ var el=document.getElementById("iosInstall"); setTimeout(function(){ el.hidden=false; },1500);
-    document.getElementById("iosInstallX").onclick=function(){ el.hidden=true; try{ localStorage.setItem("yhm-ios-hint","1"); }catch(e){} }; }
+  var ua=navigator.userAgent||"", PLAY="${PLAY}", URL0=location.href.split("#")[0];
+  var iOS=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  var android=/Android/i.test(ua);
+  var inApp=/FBAN|FBAV|FB_IAB|Instagram|Line\\/|Snapchat|Twitter|LinkedInApp|GSA\\/|WhatsApp/i.test(ua)||(android&&/; wv\\)/.test(ua));
+  var iosOther=iOS&&/CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|DuckDuckGo/i.test(ua);
+  var standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+  var box=document.getElementById("yhmInst"), body=document.getElementById("yhmInstB"), deferred=null;
+  function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  function set(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+  var SHARE='${shareSvg}', PLUS='${plusSvg}', DOTS='${dotsSvg}';
+  var play='<a class="btn sec" href="'+PLAY+'" target="_blank" rel="noopener">▶ Get it on Google Play</a>';
+  var later='<button type="button" class="btn gho" data-i="later">Maybe later</button>';
+  function render(){
+    var h="";
+    if(iOS&&(inApp||iosOther)){
+      h='<h2 id="yhmInstT">Open in Safari to install</h2><p>To keep YHM Coach on your iPhone home screen, open this link in <b>Safari</b>.</p>'+
+        '<ol><li><span>Tap <b>Copy link</b> below.</span></li><li><span>Open <b>Safari</b>, paste it in the address bar and open it.</span></li><li><span>Tap <span class="ic">'+SHARE+'</span> <b>Share</b>, then <b>Add to Home Screen</b>.</span></li></ol>'+
+        '<button type="button" class="btn pri" data-i="copy">Copy link</button>'+later;
+    }else if(iOS){
+      h='<h2 id="yhmInstT">Add YHM Coach to your iPhone</h2><p>Free, no App Store needed. It opens full screen like an app.</p>'+
+        '<ol><li><span>Tap the <span class="ic">'+SHARE+'</span> <b>Share</b> button in Safari (on newer iPhones tap <span class="ic">···</span> first, then <b>Share</b>).</span></li>'+
+        '<li><span>Scroll down and tap <span class="ic">'+PLUS+'</span> <b>Add to Home Screen</b>.</span></li>'+
+        '<li><span>Tap <b>Add</b>. Open YHM Coach from your home screen.</span></li></ol>'+
+        '<button type="button" class="btn pri" data-i="later">Got it</button><div class="arrow" aria-hidden="true">⬇</div>';
+    }else if(android){
+      h='<h2 id="yhmInstT">Install YHM Coach</h2><p>Your free training coach for YHM 2027 on 3 January.</p>'+
+        '<a class="btn pri" href="'+PLAY+'" target="_blank" rel="noopener">▶ Install from Google Play</a>'+
+        '<p class="note">Recommended: the Play Store app also syncs Garmin and Health Connect and sends workout reminders.</p>'+
+        (inApp?'<a class="btn sec" href="intent://'+URL0.replace(/^https?:\\/\\//,"")+'#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a>':
+          deferred?'<button type="button" class="btn sec" data-i="pwa">'+PLUS+' Add web app to home screen</button>':
+          '<ol><li><span>Or add the web app: tap <span class="ic">'+DOTS+'</span> menu in Chrome.</span></li><li><span>Tap <b>Add to Home screen</b> or <b>Install app</b>.</span></li></ol>')+later;
+    }else{
+      h='<h2 id="yhmInstT">Get YHM Coach on your phone</h2><p>Open <b>drdarahs.github.io/yhm-app/app</b> on your phone.</p>'+
+        '<ol><li><span><b>Android:</b> install from Google Play.</span></li><li><span><b>iPhone:</b> open the link in Safari, tap Share, then Add to Home Screen.</span></li></ol>'+
+        play+(deferred?'<button type="button" class="btn pri" data-i="pwa">Install on this computer</button>':"")+later;
+    }
+    body.innerHTML=h;
+  }
+  function show(force){
+    if(standalone&&!force) return;
+    render(); box.hidden=false;
+  }
+  function hide(){ box.hidden=true; set("yhm-inst-later",String(Date.now())); }
+  box.addEventListener("click",function(e){
+    if(e.target===box) return hide();
+    var b=e.target.closest("[data-i]"); if(!b) return;
+    var a=b.getAttribute("data-i");
+    if(a==="later") hide();
+    else if(a==="copy"){ (navigator.clipboard?navigator.clipboard.writeText(URL0):Promise.reject()).then(function(){b.textContent="Link copied ✓"},function(){prompt("Copy this link:",URL0)}); }
+    else if(a==="pwa"&&deferred){ deferred.prompt(); deferred.userChoice.then(function(r){ if(r&&r.outcome==="accepted"){set("yhm-installed","1");box.hidden=true} }); deferred=null; }
+  });
+  addEventListener("keydown",function(e){ if(e.key==="Escape"&&!box.hidden) hide(); });
+  addEventListener("beforeinstallprompt",function(e){ e.preventDefault(); deferred=e; if(!box.hidden) render(); });
+  addEventListener("appinstalled",function(){ set("yhm-installed","1"); box.hidden=true; });
+  window.yhmShowInstall=show;
+  var last=+get("yhm-inst-later")||0;
+  if(!standalone&&(iOS||android)&&!get("yhm-installed")&&Date.now()-last>2*864e5&&!/[?&]noinstall/.test(location.search)) setTimeout(function(){show()},900);
   if("serviceWorker" in navigator) addEventListener("load",function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
 })();
 </script>`;

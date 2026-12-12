@@ -308,6 +308,16 @@ ol.howto{margin:0;padding-left:1.2rem;display:flex;flex-direction:column;gap:4px
 .race-hero .hero-in{padding:18px 20px 22px;gap:10px}
 .logo-card{background:#fff;border-radius:18px;padding:14px 18px;align-self:center;width:min(100%,380px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .logo-card img{display:block;width:100%;height:auto}
+.powered{display:inline-flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:7px 14px 7px 12px;color:#121512;box-shadow:0 4px 14px rgba(0,0,0,.12);text-decoration:none}
+.powered span{font-family:var(--f-display);font-weight:700;font-size:.62rem;letter-spacing:.16em;text-transform:uppercase;color:#5a6357;line-height:1.1}
+.powered img{height:30px;width:auto;display:block}
+.sponsor-strip{display:flex;align-items:center;justify-content:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;box-shadow:var(--shadow);flex-wrap:wrap;text-align:center}
+.sponsor-strip .k{font-family:var(--f-display);font-weight:700;font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:#5a6357}
+.sponsor-strip img{height:38px;width:auto;display:block}
+.sponsor-strip .t{font-size:.78rem;color:#2d4fa8;font-weight:600}
+.card.sponsor{align-items:center;text-align:center;gap:8px;background:#fff;color:#121512}
+.card.sponsor img{width:min(80%,300px);height:auto}
+.card.sponsor .tag{font-family:var(--f-display);font-weight:800;font-size:1.15rem;color:#2d4fa8}
 .card.org{flex-direction:row;align-items:center;gap:14px}
 .card.org img{width:76px;height:76px;flex:none;border-radius:50%;background:#fff;box-shadow:var(--shadow)}
 .dist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -372,6 +382,7 @@ nav.tabs button[aria-selected="true"]{color:#121512;background:linear-gradient(1
   <!-- TODAY -->
   <section class="panel" data-panel="today" id="today">
     <div id="exBanner"></div>
+    <div class="sponsor-strip"><span class="k">YHM 2027 · Powered by</span><img src="img/avaada.webp" alt="Avaada Group" width="600" height="207"><span class="t">Clean Energy Partner</span></div>
     <div class="hero" id="hero">
       <div class="hero-in">
         <div class="hero-top"><span class="pill" id="heroGoal">21.1 KM</span><a class="pill" id="regLink" href="https://www.yavatmalhealthmarathon.com/" target="_blank" rel="noopener">Register ↗</a></div>
@@ -439,11 +450,13 @@ nav.tabs button[aria-selected="true"]{color:#121512;background:linear-gradient(1
       <div class="hero-in">
         <span class="pill" style="align-self:flex-start">5th edition · 3 January 2027</span>
         <div class="logo-card"><img src="img/yhm-logo.webp" alt="Yavatmal Health Marathon" width="1200" height="298"></div>
+        <div class="powered" style="align-self:center"><span>Powered by</span><img src="img/avaada.webp" alt="Avaada Group" width="600" height="207"></div>
         <p class="hero-sub">Sunday, 3 January 2027 · Nehru Stadium, Godhani Road, Yavatmal</p>
         <div class="cd" id="cd" aria-label="Countdown to race day"></div>
       </div>
     </div>
     <div class="banner ty-long"><div class="ttl-row"><span class="tile sm" data-ic="ticket"></span><span class="small" id="regText"><b>Registration is open</b> at www.yavatmalhealthmarathon.com</span></div><a class="btn grad small" href="https://www.yavatmalhealthmarathon.com/" target="_blank" rel="noopener">Register now</a></div>
+    <div class="card sponsor"><span class="label">Powered by · Clean Energy Partner</span><img src="img/avaada-logo.webp" alt="Avaada Group: Always clean. Always on." width="900" height="426"><span class="tag">Every step for every drop</span><p class="small" style="color:#4a5248">Yavatmal Health Marathon 2027 is powered by Avaada Group.</p></div>
     <div class="card org"><img src="img/ccrf-logo.webp" alt="Cotton City Runners Foundation logo" width="76" height="76"><div><span class="label">Organised by</span><h3>Cotton City Runners Foundation</h3><p class="small muted">Yavatmal's running community. Training Partner: Dose-T.</p></div></div>
     <div class="card">
       <h3>Race categories</h3>
