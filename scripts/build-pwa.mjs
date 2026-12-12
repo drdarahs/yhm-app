@@ -48,6 +48,12 @@ const installHint = `
 #yhmInst .gho{background:transparent;color:#AED432;border:1px solid #3a4338}
 #yhmInst .note{font-size:12.5px;color:#a9b0a5;margin:2px 0 10px}
 #yhmInst .arrow{position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);color:#D7E21F;font-size:30px;animation:yiB 1s ease-in-out infinite;pointer-events:none}
+#yhmInst .lnk{display:block;width:100%;border:0;background:none;color:#a9b0a5;font:600 14px Montserrat,system-ui,sans-serif;padding:10px;cursor:pointer;text-decoration:underline}
+#yhmInst .or{display:flex;align-items:center;gap:10px;color:#7d857a;font-size:12px;margin:4px 0 10px}#yhmInst .or:before,#yhmInst .or:after{content:"";flex:1;height:1px;background:#2c332b}
+#yhmInst .stp{background:#171b16;border:1px solid #AED432;border-radius:16px;padding:12px 12px 4px;margin:0 0 12px;animation:yiU .25s ease}
+#yhmInst .bd:has(.arrow) .lnk{margin-bottom:30px}
+#yhmInst .sh2{display:block;color:#D7E21F;margin:0 0 8px;font-size:14px}
+#yhmInst .arrow.r{left:auto;right:18px;transform:none;animation:yiR 1s ease-in-out infinite}@keyframes yiR{50%{transform:translateY(6px)}}
 @keyframes yiF{from{opacity:0}}@keyframes yiU{from{transform:translateY(40px);opacity:0}}@keyframes yiB{50%{transform:translate(-50%,6px)}}
 </style>
 <div id="yhmInst" hidden role="dialog" aria-modal="true" aria-labelledby="yhmInstT"><div class="sh">
@@ -68,37 +74,35 @@ const installHint = `
   function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
   function set(k,v){try{localStorage.setItem(k,v)}catch(e){}}
   var SHARE='${shareSvg}', PLUS='${plusSvg}', DOTS='${dotsSvg}';
-  var play='<a class="btn sec" href="'+PLAY+'" target="_blank" rel="noopener">▶ Get it on Google Play</a>';
-  var later='<button type="button" class="btn gho" data-i="later">Maybe later</button>';
+  var safariV=+((ua.match(/Version\\/(\\d+)/)||[])[1]||0), newSafari=safariV>=26;
+  var playBtn='<a class="btn sec" href="'+PLAY+'" target="_blank" rel="noopener">▶ Install from Play Store</a>';
+  var later='<button type="button" class="lnk" data-i="later">Maybe later</button>';
+  var mode="";
+  function steps(){
+    if(iOS&&inApp) return '<ol><li><span>Tap <b>Open in Safari</b> below (or copy the link and paste it in Safari).</span></li><li><span>In Safari tap <span class="ic">'+SHARE+'</span> <b>Share</b>, then <b>Add to Home Screen</b>.</span></li></ol>'+
+      '<a class="btn sec" href="x-safari-'+URL0+'">Open in Safari</a><button type="button" class="btn gho" data-i="copy">Copy link</button>';
+    if(iOS&&iosOther) return '<ol><li><span>Tap the <span class="ic">'+SHARE+'</span> <b>Share</b> button next to the address bar.</span></li><li><span>Tap <span class="ic">'+PLUS+'</span> <b>Add to Home Screen</b>, then <b>Add</b>.</span></li></ol>';
+    if(iOS) return '<ol><li><span>'+(newSafari?'Tap <span class="ic">···</span> at the bottom right, then <span class="ic">'+SHARE+'</span> <b>Share</b>.':'Tap the <span class="ic">'+SHARE+'</span> <b>Share</b> button at the bottom of Safari.')+'</span></li>'+
+      '<li><span>Scroll down, tap <span class="ic">'+PLUS+'</span> <b>Add to Home Screen</b>.</span></li><li><span>Tap <b>Add</b>. YHM Coach is now on your home screen.</span></li></ol>'+
+      '<div class="arrow'+(newSafari?' r':'')+'" aria-hidden="true">⬇</div>';
+    if(android&&inApp) return '<ol><li><span>This page is open inside another app. Tap <b>Open in Chrome</b>, then tap <b>Install Now</b> again.</span></li></ol>'+
+      '<a class="btn sec" href="intent://'+URL0.replace(/^https?:\\/\\//,"")+'#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a>';
+    return '<ol><li><span>Tap the <span class="ic">'+DOTS+'</span> menu at the top right of Chrome.</span></li><li><span>Tap <b>Install app</b> or <b>Add to Home screen</b>, then <b>Install</b>.</span></li></ol>';
+  }
   function render(){
-    var h="";
-    if(iOS&&(inApp||iosOther)){
-      h='<h2 id="yhmInstT">Open in Safari to install</h2><p>To keep YHM Coach on your iPhone home screen, open this link in <b>Safari</b>.</p>'+
-        '<ol><li><span>Tap <b>Copy link</b> below.</span></li><li><span>Open <b>Safari</b>, paste it in the address bar and open it.</span></li><li><span>Tap <span class="ic">'+SHARE+'</span> <b>Share</b>, then <b>Add to Home Screen</b>.</span></li></ol>'+
-        '<button type="button" class="btn pri" data-i="copy">Copy link</button>'+later;
-    }else if(iOS){
-      h='<h2 id="yhmInstT">Add YHM Coach to your iPhone</h2><p>Free, no App Store needed. It opens full screen like an app.</p>'+
-        '<ol><li><span>Tap the <span class="ic">'+SHARE+'</span> <b>Share</b> button in Safari (on newer iPhones tap <span class="ic">···</span> first, then <b>Share</b>).</span></li>'+
-        '<li><span>Scroll down and tap <span class="ic">'+PLUS+'</span> <b>Add to Home Screen</b>.</span></li>'+
-        '<li><span>Tap <b>Add</b>. Open YHM Coach from your home screen.</span></li></ol>'+
-        '<button type="button" class="btn pri" data-i="later">Got it</button><div class="arrow" aria-hidden="true">⬇</div>';
-    }else if(android){
-      h='<h2 id="yhmInstT">Install YHM Coach</h2><p>Your free training coach for YHM 2027 on 3 January.</p>'+
-        '<a class="btn pri" href="'+PLAY+'" target="_blank" rel="noopener">▶ Install from Google Play</a>'+
-        '<p class="note">Recommended: the Play Store app also syncs Garmin and Health Connect and sends workout reminders.</p>'+
-        (inApp?'<a class="btn sec" href="intent://'+URL0.replace(/^https?:\\/\\//,"")+'#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a>':
-          deferred?'<button type="button" class="btn sec" data-i="pwa">'+PLUS+' Add web app to home screen</button>':
-          '<ol><li><span>Or add the web app: tap <span class="ic">'+DOTS+'</span> menu in Chrome.</span></li><li><span>Tap <b>Add to Home screen</b> or <b>Install app</b>.</span></li></ol>')+later;
-    }else{
-      h='<h2 id="yhmInstT">Get YHM Coach on your phone</h2><p>Open <b>drdarahs.github.io/yhm-app/app</b> on your phone.</p>'+
-        '<ol><li><span><b>Android:</b> install from Google Play.</span></li><li><span><b>iPhone:</b> open the link in Safari, tap Share, then Add to Home Screen.</span></li></ol>'+
-        play+(deferred?'<button type="button" class="btn pri" data-i="pwa">Install on this computer</button>':"")+later;
+    var h, phone=iOS||android;
+    if(mode==="done") h='<h2 id="yhmInstT">Installed ✓</h2><p>Open <b>YHM Coach</b> from your home screen.</p><button type="button" class="btn pri" data-i="close">Done</button>';
+    else{
+      h='<h2 id="yhmInstT">Install YHM Coach</h2><p>Your free training coach for YHM 2027. Opens full screen like an app, works offline.</p>'+
+        (phone?'<button type="button" class="btn pri" data-i="now">'+PLUS+' Install Now</button>':'<p>Open <b>drdarahs.github.io/yhm-app/app</b> on your phone to install.</p>'+(deferred?'<button type="button" class="btn pri" data-i="now">Install Now</button>':""))+
+        (mode==="steps"?'<div class="stp"><b class="sh2">'+(iOS?"Two quick taps on iPhone:":"Install in two taps:")+'</b>'+steps()+'</div>':"")+
+        (iOS?"":'<div class="or"><span>or</span></div>'+playBtn+'<p class="note">The Play Store app also syncs Garmin and Health Connect.</p>')+later;
     }
     body.innerHTML=h;
   }
   function show(force){
     if(standalone&&!force) return;
-    render(); box.hidden=false;
+    mode=""; render(); box.hidden=false;
   }
   function hide(){ box.hidden=true; set("yhm-inst-later",String(Date.now())); }
   box.addEventListener("click",function(e){
@@ -107,11 +111,15 @@ const installHint = `
     var a=b.getAttribute("data-i");
     if(a==="later") hide();
     else if(a==="copy"){ (navigator.clipboard?navigator.clipboard.writeText(URL0):Promise.reject()).then(function(){b.textContent="Link copied ✓"},function(){prompt("Copy this link:",URL0)}); }
-    else if(a==="pwa"&&deferred){ deferred.prompt(); deferred.userChoice.then(function(r){ if(r&&r.outcome==="accepted"){set("yhm-installed","1");box.hidden=true} }); deferred=null; }
+    else if(a==="close") box.hidden=true;
+    else if(a==="now"){
+      if(deferred&&!inApp){ var d=deferred; deferred=null; d.prompt(); d.userChoice.then(function(r){ if(r&&r.outcome==="accepted"){ set("yhm-installed","1"); mode="done"; render(); } else { mode="steps"; render(); } }); }
+      else { mode="steps"; render(); var st=body.querySelector(".stp"); if(st&&st.scrollIntoView) st.scrollIntoView({behavior:"smooth",block:"nearest"}); }
+    }
   });
   addEventListener("keydown",function(e){ if(e.key==="Escape"&&!box.hidden) hide(); });
-  addEventListener("beforeinstallprompt",function(e){ e.preventDefault(); deferred=e; if(!box.hidden) render(); });
-  addEventListener("appinstalled",function(){ set("yhm-installed","1"); box.hidden=true; });
+  addEventListener("beforeinstallprompt",function(e){ e.preventDefault(); deferred=e; if(!box.hidden&&!mode) render(); });
+  addEventListener("appinstalled",function(){ set("yhm-installed","1"); if(!box.hidden){ mode="done"; render(); } });
   window.yhmShowInstall=show;
   var last=+get("yhm-inst-later")||0;
   if(!standalone&&(iOS||android)&&!get("yhm-installed")&&Date.now()-last>2*864e5&&!/[?&]noinstall/.test(location.search)) setTimeout(function(){show()},900);
