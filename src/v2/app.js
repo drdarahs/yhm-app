@@ -191,7 +191,7 @@ function renderToday(){
   const r=R(), p=r.profile, t=today(), ts=iso(t), c=r.checks[ts]||{};
   $("#exBanner").innerHTML=p.example?banner("ty-long","user","<b>This is an example runner.</b> Make a plan from your own age, weight, goal and health.",'<button class="btn grad small" type="button" data-act="newPlan">Create my plan</button>'):
     (NATIVE&&S.me===r.id&&(S.hc.status!=="on")?banner("ty-primary","watch","<b>Connect your watch.</b> Runs from Garmin, Samsung, Fitbit, Strava and others are tracked automatically.",'<button class="btn grad small" type="button" data-act="hcConnect">Connect</button>'):"")+
-    (NATIVE&&S.me===r.id&&!S.rem.on?banner("ty-water","bell","<b>Turn on reminders</b> for workouts, water and tomorrow's plan.",'<button class="btn ghost small" type="button" data-act="remOn">Turn on</button>'):"");
+    (NOTIFY&&S.me===r.id&&!S.rem.on&&!p.example?banner("ty-water","bell","<b>Turn on reminders</b> for workouts, water and tomorrow's plan.",'<button class="btn ghost small" type="button" data-act="remOn">Turn on</button>'):"");
   renderWeek();
   // hero
   const rd=parse(p.raceDate), dd=dayDiff(t,rd);
@@ -511,11 +511,11 @@ async function loadUpdates(){
 const WATER_MSG=["Time for a glass of water 💧","Water break 💧 Sip, don't gulp.","Hydration check 💧 Pale yellow urine means you're doing well.","A glass of water now. Add a pinch of salt and lemon after a long run.","Keep a bottle on your desk 💧"];
 function waterHours(){ const e=+S.rem.waterEvery||2, out=[]; for(let h=8;h<=20;h+=e) out.push(Math.floor(h)); return out; }
 async function scheduleNative(interactive){
-  if(!NATIVE) return false;
+  if(!NOTIFY) return false;
   try{
-    if(!S.rem.on){ await NATIVE.notify.clear(); return false; }
-    const ok=await NATIVE.notify.permit(interactive);
-    if(!ok){ if(interactive) toast(IOS?"Allow notifications: iPhone Settings → YHM Coach → Notifications":"Allow notifications: phone Settings → Apps → YHM Coach → Notifications"); return false; }
+    if(!S.rem.on){ await NOTIFY.clear(); return false; }
+    const ok=await NOTIFY.permit(interactive);
+    if(!ok){ if(interactive) toast(!NATIVE?(Notification.permission==="denied"?"Notifications are blocked. Allow them for YHM Coach in your phone settings":"Notifications were not allowed"):IOS?"Allow notifications: iPhone Settings → YHM Coach → Notifications":"Allow notifications: phone Settings → Apps → YHM Coach → Notifications"); return false; }
     const me=S.runners[S.me]||R(); if(!me) return false;
     const p=me.profile, plan=me.id===S.active?PLAN:buildPlan(p,adapt(me).ad), now=new Date(), list=[], [h,m]=hm(p.remind), [th,tm]=hm(S.rem.tomorrowAt), nm=firstName(p.name);
     for(let i=0;i<(IOS?14:21);i++){
@@ -531,13 +531,13 @@ async function scheduleNative(interactive){
     if(S.rem.weekly){ for(let j=0;j<3;j++){ const sun=addDays(monday(today()),6+7*j), at=new Date(sun); at.setHours(19,0,0,0); if(at<=now) continue;
       const w=plan.weeks.find(x=>sun>=x.mon&&sun<addDays(x.mon,7)), nw=plan.weeks.find(x=>x.mon.getTime()===addDays(sun,1).getTime());
       list.push({id:4000+j,title:"Your week in review 📊",body:(w?"Week "+w.n+" plan was "+w.km+" km. ":"")+(nw?"Next week: "+nw.phase+", "+nw.km+" km. ":"")+"Tap to see your progress.",at:at.toISOString()}); } }
-    await NATIVE.notify.schedule(list);
+    await NOTIFY.schedule(list);
     S.rem.count=list.length; S.rem.at=Date.now(); save();
     if(interactive) toast("Reminders set · "+list.length+" scheduled");
     return true;
   }catch(e){ if(interactive) toast("Couldn't set reminders: "+String(e&&e.message||e).slice(0,80)); return false; }
 }
-async function remindersOn(){ S.rem.on=true; const ok=await scheduleNative(true); if(!ok) S.rem.on=false; save(); renderAll(); if(ok) try{ await NATIVE.notify.test(); }catch(e){} }
+async function remindersOn(){ S.rem.on=true; const ok=await scheduleNative(true); if(!ok) S.rem.on=false; save(); renderAll(); if(ok) try{ await NOTIFY.test(); }catch(e){} }
 function gcal(title,details,time,until){
   const [h,m]=hm(time), s=today(); s.setHours(h,m,0,0); const e=new Date(s.getTime()+15*60000);
   const f=d=>d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"T"+pad(d.getHours())+pad(d.getMinutes())+"00";
@@ -546,19 +546,45 @@ function gcal(title,details,time,until){
 let DL=null;
 const WEBAPP = !NATIVE && !(window.claude && claude.use);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+/* Web push for the installed web app (Android, and iPhone once added to the Home Screen).
+   The reminder list is sent to the YHM push service, which delivers each one on time even when the app is closed. */
+const PUSH_URL="https://toypkbgeqjqqsepeyzjl.supabase.co/functions/v1/yhm-push";
+const VAPID_KEY="BOx8cD8nWcuEwqsKLU0f1AcOozIhX3uZSsf-U54em5maVPvFk-Rphn5IWZiJ18dcRTo4fzgXqb-Shd_uH5ODMiU";
+const STANDALONE=!!(navigator.standalone||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches));
+const PUSH_OK=WEBAPP&&window.isSecureContext&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+const WEBNOTIFY=PUSH_OK?{
+  async sub(ask){ const reg=await navigator.serviceWorker.ready; let s=await reg.pushManager.getSubscription();
+    if(!s&&ask){ const raw=atob(VAPID_KEY.replace(/-/g,"+").replace(/_/g,"/")), key=new Uint8Array([...raw].map(c=>c.charCodeAt(0)));
+      s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key}); }
+    return s; },
+  async call(body){ const r=await fetch(PUSH_URL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}); const j=await r.json().catch(()=>({}));
+    if(!r.ok||j.error) throw new Error(j.error||("server "+r.status)); return j; },
+  async permit(ask){ let p=Notification.permission; if(p==="default"&&ask) p=await Notification.requestPermission(); if(p!=="granted") return false;
+    try{ return !!(await WEBNOTIFY.sub(true)); }catch(e){ return false; } },
+  async schedule(list){ const s=await WEBNOTIFY.sub(true); if(!s) throw new Error("notifications are blocked");
+    const items=[], now=Date.now();
+    list.forEach(x=>{ if(x.at){ items.push({tag:String(x.id),title:x.title,body:x.body,at:x.at}); return; }
+      for(let i=0;i<14;i++){ const d=addDays(today(),i); d.setHours(x.hour,x.minute||0,0,0); if(d.getTime()>now) items.push({tag:String(x.id),title:x.title,body:x.body,at:d.toISOString()}); } });
+    return WEBNOTIFY.call({action:"sync",sub:s.toJSON(),items}); },
+  async test(){ const s=await WEBNOTIFY.sub(false); if(!s) throw new Error("not turned on"); return WEBNOTIFY.call({action:"test",sub:s.toJSON()}); },
+  async clear(){ const s=await WEBNOTIFY.sub(false).catch(()=>null); if(s){ await WEBNOTIFY.call({action:"off",endpoint:s.endpoint}).catch(()=>{}); await s.unsubscribe().catch(()=>{}); } }
+}:null;
+const NOTIFY=NATIVE?NATIVE.notify:WEBNOTIFY;
+// Used by the web app's notification pop-up (docs/app): does this runner still need notifications, and turn them on.
+window.yhmNotify={ need:()=>!!(WEBNOTIFY&&!S.rem.on&&Notification.permission!=="denied"&&S.me&&S.runners[S.me]&&!S.runners[S.me].profile.example), on:()=>remindersOn(), push:!!WEBNOTIFY };
 function renderReminders(){
   const el=$("#remCard"), Rm=S.rem, me=S.runners[S.me]||R(), p=me.profile;
-  const head='<div class="card-h"><div class="ttl-row">'+tile("ty-long","bell")+'<div><h3>Reminders & notifications</h3><span class="tiny">For '+esc(p.name)+(NATIVE?" on this phone":"")+"</span></div></div>"+(NATIVE&&Rm.on?'<span class="chip ty-ok">'+ic("check","sm")+" On</span>":"")+"</div>";
-  if(NATIVE){
+  const head='<div class="card-h"><div class="ttl-row">'+tile("ty-long","bell")+'<div><h3>Reminders & notifications</h3><span class="tiny">For '+esc(p.name)+(NOTIFY?" on this phone":"")+"</span></div></div>"+(NOTIFY&&Rm.on?'<span class="chip ty-ok">'+ic("check","sm")+" On</span>":"")+"</div>";
+  if(NOTIFY){
     const sw=(id,i,cls,title,sub,extra,checked)=>'<div class="switch">'+tile(cls,i,"sm")+'<div class="grow"><label for="'+id+'"><b>'+title+'</b><span class="tiny">'+sub+"</span></label>"+(extra?'<div class="sw-x">'+extra+"</div>":"")+'</div><input type="checkbox" id="'+id+'"'+(checked?" checked":"")+"></div>";
-    el.innerHTML=head+'<p class="small muted">Notifications work offline. The plan is re-checked every time you open the app.</p><div>'+
+    el.innerHTML=head+'<p class="small muted">'+(NATIVE?"Notifications work offline.":"Push notifications arrive even when the app is closed.")+' The plan is re-checked every time you open the app.</p><div>'+
       sw("rTrain","shoe","ty-primary","Today's workout","Every morning with the day's session",'<input type="time" id="rTrainAt" value="'+esc(p.remind||"05:45")+'" aria-label="Morning reminder time">',Rm.train)+
       sw("rTom","cal","ty-quality","Tomorrow's plan","Each evening: what's tomorrow and how to prepare",'<input type="time" id="rTomAt" value="'+esc(Rm.tomorrowAt)+'" aria-label="Evening reminder time">',Rm.tomorrow)+
       sw("rWater","drop","ty-water","Drink water","8 am to 8 pm",'<select id="rWaterEvery" aria-label="How often">'+[[1,"Every hour"],[2,"Every 2 h"],[3,"Every 3 h"]].map(([v,l])=>'<option value="'+v+'"'+(+Rm.waterEvery===v?" selected":"")+">"+l+"</option>").join("")+"</select>",Rm.water)+
       sw("rSleep","moon","ty-rest","Sleep","Lights out, lay out your kit",'<input type="time" id="rSleepAt" value="'+esc(Rm.sleepAt)+'" aria-label="Sleep reminder time">',Rm.sleep)+
       sw("rWeek","chart","ty-easy","Weekly summary","Sundays at 7 pm","",Rm.weekly)+"</div>"+
       '<div class="row"><button class="btn grad" type="button" data-act="remSave">'+ic("bell","sm")+(Rm.on?" Save reminders":" Turn on reminders")+"</button>"+(Rm.on?'<button class="btn ghost small" type="button" data-act="remTest">Send a test</button><button class="btn ghost small" type="button" data-act="remOff">Turn off</button>':"")+"</div>"+
-      (Rm.on&&Rm.count?'<p class="tiny">'+Rm.count+" reminders scheduled for the next "+(IOS?"2 weeks. If they don't arrive, allow notifications in iPhone Settings → YHM Coach → Notifications.":"3 weeks. If they don't arrive, allow notifications and turn off battery optimisation for YHM Coach in phone settings.")+"</p>":"");
+      (Rm.on&&Rm.count?'<p class="tiny">'+Rm.count+" reminders scheduled for the next "+(!NATIVE?"2 weeks. If they don't arrive, allow notifications for YHM Coach in your phone settings.":IOS?"2 weeks. If they don't arrive, allow notifications in iPhone Settings → YHM Coach → Notifications.":"3 weeks. If they don't arrive, allow notifications and turn off battery optimisation for YHM Coach in phone settings.")+"</p>":"");
     return;
   }
   const until=p.raceDate||RACE_DATE;
@@ -693,7 +719,7 @@ function renderOB(){
   } else if(st===4){
     body='<span class="label">Step 4 of 4</span><h2>Reminders</h2>'+obField("oRem","Morning workout reminder",d.remind,'type="time"')+
       '<div class="switch">'+tile("ty-easy","phone","sm")+'<label class="grow" for="oMe"><b>'+esc(firstName(d.name))+" uses this phone</b><span class=\"tiny\">Watch sync and phone reminders go to this runner. Turn off when adding a family member or a student.</span></label><input type=\"checkbox\" id=\"oMe\""+(OB.isMe?" checked":"")+"></div>"+
-      (NATIVE?'<p class="small muted">You\'ll be asked to allow notifications. Reminders: today\'s workout every morning, tomorrow\'s plan every evening, water through the day and sleep at night.</p>':"");
+      (NOTIFY?'<p class="small muted">You\'ll be asked to allow notifications. Reminders: today\'s workout every morning, tomorrow\'s plan every evening, water through the day and sleep at night.</p>':"");
   } else {
     const pp=profileFromDraft(), pl=buildPlan(pp), n=nutri(pp,{type:"rest",km:0}), first=findIn(pl,today())||pl.weeks[0].days.find(x=>x.date>=today());
     body='<span class="label">All set</span><h2>'+esc(firstName(pp.name))+"'s plan is ready</h2>"+
@@ -745,6 +771,8 @@ async function finishOB(){
   OB=null; renderOB(); SEL=iso(today()); save(); renderAll(); go("today");
   if(NATIVE&&S.me===S.active){
     if(!S.rem.on&&wasFirst) await remindersOn(); else if(S.rem.on) scheduleNative(false);
+  } else if(WEBNOTIFY&&S.me===S.active){
+    if(S.rem.on) scheduleNative(false); else if(window.yhmShowNotify) setTimeout(()=>window.yhmShowNotify(),700);
   }
 }
 function exploreExample(){
@@ -810,13 +838,13 @@ const ACT={
     me.profile.remind=$("#rTrainAt").value||"05:45";
     if(!S.rem.on){ await remindersOn(); } else { await scheduleNative(true); }
     save(); renderMe(); renderHeader(); },
-  remTest:()=>NATIVE.notify.test().then(()=>toast("A test notification arrives in 5 seconds"),e=>toast("Couldn't send: "+(e&&e.message||e))),
+  remTest:()=>NOTIFY.test().then(()=>toast(NATIVE?"A test notification arrives in 5 seconds":"A test notification is on its way"),e=>toast("Couldn't send: "+(e&&e.message||e))),
   remOff:async()=>{ S.rem.on=false; await scheduleNative(false); save(); renderAll(); renderMe(); toast("Reminders off"); },
   ics:()=>downloadIcs(),
   install:()=>window.yhmShowInstall&&window.yhmShowInstall(true),
   useHcWeight:()=>{ const r=R(); r.weights.push({date:iso(today()),kg:S.hcWeight}); r.profile.weight=S.hcWeight; save(); renderAll(); toast("Weight updated"); },
   resetAll:function(el){ if(!el.classList.contains("arm")){ el.classList.add("arm"); el.textContent="Tap again to delete every runner"; return; }
-    S=blank(); if(NATIVE) NATIVE.notify.clear().catch(()=>{}); save(); startWizard("first"); }
+    S=blank(); if(NOTIFY) NOTIFY.clear().catch(()=>{}); save(); startWizard("first"); }
 };
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-tab],[data-act],[data-copy],[data-del],[data-sel],[data-switch],[data-edit],[data-delr],[data-ob]"); if(!t) return;

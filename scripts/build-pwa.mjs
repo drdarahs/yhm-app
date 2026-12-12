@@ -52,6 +52,8 @@ const installHint = `
 #yhmInst .or{display:flex;align-items:center;gap:10px;color:#7d857a;font-size:12px;margin:4px 0 10px}#yhmInst .or:before,#yhmInst .or:after{content:"";flex:1;height:1px;background:#2c332b}
 #yhmInst .stp{background:#171b16;border:1px solid #AED432;border-radius:16px;padding:12px 12px 4px;margin:0 0 12px;animation:yiU .25s ease}
 #yhmInst .bd:has(.arrow) .lnk{margin-bottom:30px}
+#yhmInst .ben{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px}#yhmInst .ben li{all:unset;display:flex;gap:10px;align-items:center;color:#e8ebe4;font-size:14px}#yhmInst .ben li:before{content:"✓";flex:none;width:22px;height:22px;border-radius:50%;background:#2c332b;color:#D7E21F;display:grid;place-items:center;font-weight:800;font-size:12px}
+#yhmInst .bell{font-size:40px;line-height:1;margin:0 0 6px}
 #yhmInst .sh2{display:block;color:#D7E21F;margin:0 0 8px;font-size:14px}
 #yhmInst .arrow.r{left:auto;right:18px;transform:none;animation:yiR 1s ease-in-out infinite}@keyframes yiR{50%{transform:translateY(6px)}}
 @keyframes yiF{from{opacity:0}}@keyframes yiU{from{transform:translateY(40px);opacity:0}}@keyframes yiB{50%{transform:translate(-50%,6px)}}
@@ -91,11 +93,20 @@ const installHint = `
   }
   function render(){
     var h, phone=iOS||android;
-    if(mode==="done") h='<h2 id="yhmInstT">Installed ✓</h2><p>Open <b>YHM Coach</b> from your home screen.</p><button type="button" class="btn pri" data-i="close">Done</button>';
+    if(mode==="notify") h='<div class="bell" aria-hidden="true">🔔</div><h2 id="yhmInstT">Turn on push notifications</h2><p>Get your plan on your lock screen, even when the app is closed.</p>'+
+      '<ul class="ben"><li>Today\\'s workout every morning</li><li>Tomorrow\\'s plan every evening</li><li>Water reminders through the day</li><li>Sleep reminder at night</li></ul>'+
+      '<button type="button" class="btn pri" data-i="notifyOn">🔔 Turn on notifications</button><button type="button" class="lnk" data-i="notlater">Not now</button>';
+    else if(mode==="notified") h='<div class="bell" aria-hidden="true">✅</div><h2 id="yhmInstT">Notifications are on</h2><p>A test notification is on its way. To change the times, tap your initials at the top, then <b>Reminders</b>.</p><button type="button" class="btn pri" data-i="close">Done</button>';
+    else if(mode==="notifyNo") h='<h2 id="yhmInstT">Notifications are blocked</h2><p>Allow notifications for YHM Coach in your phone settings'+(iOS?' (Settings → Notifications → YHM Coach)':' (tap the lock icon or ⋮ → Site settings → Notifications)')+', then open the app again.</p><button type="button" class="btn pri" data-i="close">OK</button>';
+    else if(mode==="done") h='<h2 id="yhmInstT">Installed ✓</h2><p>Open <b>YHM Coach</b> from your home screen.</p><button type="button" class="btn pri" data-i="close">Done</button>';
     else{
-      h='<h2 id="yhmInstT">Install YHM Coach</h2><p>Your free training coach for YHM 2027. Opens full screen like an app, works offline.</p>'+
+      var N=window.yhmNotify, canN=N&&N.push&&N.need();
+      h='<h2 id="yhmInstT">Install the app for a better experience</h2>'+
+        '<ul class="ben"><li>Opens full screen, works offline</li><li>Push notifications: workout, water &amp; sleep reminders</li><li>YHM 2027 race news and updates</li></ul>'+
         (phone?'<button type="button" class="btn pri" data-i="now">'+PLUS+' Install Now</button>':'<p>Open <b>drdarahs.github.io/yhm-app/app</b> on your phone to install.</p>'+(deferred?'<button type="button" class="btn pri" data-i="now">Install Now</button>':""))+
         (mode==="steps"?'<div class="stp"><b class="sh2">'+(iOS?"Two quick taps on iPhone:":"Install in two taps:")+'</b>'+steps()+'</div>':"")+
+        (canN&&!iOS?'<button type="button" class="btn gho" data-i="notify">🔔 Turn on notifications</button>':"")+
+        (iOS&&!inApp?'<p class="note">On iPhone, notifications work after you add YHM Coach to your Home Screen.</p>':"")+
         (iOS?"":'<div class="or"><span>or</span></div>'+playBtn+'<p class="note">The Play Store app also syncs Garmin and Health Connect.</p>')+later;
     }
     body.innerHTML=h;
@@ -112,6 +123,10 @@ const installHint = `
     if(a==="later") hide();
     else if(a==="copy"){ (navigator.clipboard?navigator.clipboard.writeText(URL0):Promise.reject()).then(function(){b.textContent="Link copied ✓"},function(){prompt("Copy this link:",URL0)}); }
     else if(a==="close") box.hidden=true;
+    else if(a==="notify"){ mode="notify"; render(); }
+    else if(a==="notlater"){ box.hidden=true; set("yhm-notify-later",String(Date.now())); }
+    else if(a==="notifyOn"&&window.yhmNotify){ b.disabled=true; b.textContent="Turning on…";
+      Promise.resolve(window.yhmNotify.on()).then(function(){ mode=window.yhmNotify.need()?(window.Notification&&Notification.permission==="denied"?"notifyNo":"notify"):"notified"; render(); },function(){ mode="notifyNo"; render(); }); }
     else if(a==="now"){
       if(deferred&&!inApp){ var d=deferred; deferred=null; d.prompt(); d.userChoice.then(function(r){ if(r&&r.outcome==="accepted"){ set("yhm-installed","1"); mode="done"; render(); } else { mode="steps"; render(); } }); }
       else { mode="steps"; render(); var st=body.querySelector(".stp"); if(st&&st.scrollIntoView) st.scrollIntoView({behavior:"smooth",block:"nearest"}); }
@@ -121,6 +136,11 @@ const installHint = `
   addEventListener("beforeinstallprompt",function(e){ e.preventDefault(); deferred=e; if(!box.hidden&&!mode) render(); });
   addEventListener("appinstalled",function(){ set("yhm-installed","1"); if(!box.hidden){ mode="done"; render(); } });
   window.yhmShowInstall=show;
+  function showNotify(){ var N=window.yhmNotify; if(!N||!N.push||!N.need()) return false; mode="notify"; render(); box.hidden=false; return true; }
+  window.yhmShowNotify=showNotify;
+  // In the installed app (or Android browser after the install pop-up), ask once for notifications.
+  var nl=+get("yhm-notify-later")||0;
+  if(standalone&&Date.now()-nl>2*864e5) setTimeout(showNotify,1200);
   var last=+get("yhm-inst-later")||0;
   if(!standalone&&(iOS||android)&&!get("yhm-installed")&&Date.now()-last>2*864e5&&!/[?&]noinstall/.test(location.search)) setTimeout(function(){show()},900);
   if("serviceWorker" in navigator) addEventListener("load",function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
@@ -172,6 +192,21 @@ self.addEventListener('fetch', (e) => {
   } else {
     e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
   }
+});
+// Push notifications (reminders sent by the YHM push service)
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'YHM Coach', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'YHM Coach', {
+    body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: d.tag || undefined, renotify: !!d.tag,
+    data: { url: d.url || './' } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    for (const c of cs) if (c.url.startsWith(self.registration.scope) && 'focus' in c) return c.focus();
+    return self.clients.openWindow(url);
+  }));
 });
 `);
 console.log('Built', OUT, 'version', VERSION);
