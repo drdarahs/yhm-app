@@ -328,6 +328,10 @@ function pic(c, k, x, y, w) {
   const h = w * im.naturalHeight / im.naturalWidth;
   c.drawImage(im, x, y, w, h); return h;
 }
+function picH(c, k, x, y, h) {
+  const im = IMG[k], w = im ? h * im.naturalWidth / im.naturalHeight : h * 1.6;
+  if (im) c.drawImage(im, x, y, w, h); return w;
+}
 function disc(c, x, y, r, fill, stroke, lw) {
   c.beginPath(); c.arc(x, y, r, 0, Math.PI*2); if (fill) { c.fillStyle = fill; c.fill(); }
   if (stroke) { c.lineWidth = lw; c.strokeStyle = stroke; c.stroke(); }
@@ -349,7 +353,7 @@ function drawDP(c) {
 
   // curved dark base for text and logos
   c.save(); slotPath(c, slot); c.clip();
-  const wave = () => { c.beginPath(); c.moveTo(0, 735); c.quadraticCurveTo(540, 595, 1080, 735); };
+  const wave = () => { c.beginPath(); c.moveTo(0, 725); c.quadraticCurveTo(540, 585, 1080, 725); };
   const g = c.createLinearGradient(0, 660, 0, 1080);
   g.addColorStop(0, 'rgba(18,21,18,.80)'); g.addColorStop(0.35, 'rgba(18,21,18,.93)'); g.addColorStop(1, 'rgba(18,21,18,1)');
   wave(); c.lineTo(1080, 1080); c.lineTo(0, 1080); c.closePath(); c.fillStyle = g; c.fill();
@@ -363,19 +367,21 @@ function drawDP(c) {
   const h = `${lineA()} · YHM 2027`;
   fit(c, h, 780, 900, 64, 30);
   { const a = `${lineA()} · `, wa = c.measureText(a).width, wt = c.measureText(h).width, x0 = cx - wt / 2;
-    c.textAlign = 'left'; c.fillStyle = C.white; c.fillText(a, x0, 760);
-    c.fillStyle = C.lime; c.fillText('YHM 2027', x0 + wa, 760); c.textAlign = 'center'; }
+    c.textAlign = 'left'; c.fillStyle = C.white; c.fillText(a, x0, 748);
+    c.fillStyle = C.lime; c.fillText('YHM 2027', x0 + wa, 748); c.textAlign = 'center'; }
 
-  // logos row: YHM mark + wordmark | Avaada
-  const mH = 116, mW = IMG.mark ? mH * IMG.mark.naturalWidth / IMG.mark.naturalHeight : 120;
-  const wH = 108, wW = IMG.word ? wH * IMG.word.naturalWidth / IMG.word.naturalHeight : 245;
-  const aH = 100, aW = IMG.avaada ? aH * IMG.avaada.naturalWidth / IMG.avaada.naturalHeight : 175;
-  const gap = 8, sep = 34, total = mW + gap + wW + sep * 2 + aW;
-  let x = cx - total / 2; const top = 796;
-  pic(c, 'mark', x, top, mW); x += mW + gap;
-  pic(c, 'word', x, top + (mH - wH) / 2, wW); x += wW + sep;
-  c.fillStyle = C.lime; c.fillRect(x - 2, top + 14, 4, mH - 28); x += sep;
-  pic(c, 'avaada', x, top + (mH - aH) / 2, aW);
+  // logos row: YHM mark + wordmark | Avaada (Avaada sized to match the YHM lockup)
+  {
+    const mH = 108, wH = 100, aH = 142, mid = 862;
+    const asp = k => IMG[k] ? IMG[k].naturalWidth / IMG[k].naturalHeight : 1.6;
+    const mW = mH * asp('mark'), wW = wH * asp('word'), aW = aH * asp('avaada');
+    const gap = 8, sep = 26, total = mW + gap + wW + sep * 2 + aW;
+    let x = cx - total / 2;
+    picH(c, 'mark', x, mid - mH / 2, mH); x += mW + gap;
+    picH(c, 'word', x, mid - wH / 2, wH); x += wW + sep;
+    c.fillStyle = C.lime; c.fillRect(x - 2, mid - 48, 4, 96); x += sep;
+    picH(c, 'avaada', x, mid - aH / 2, aH);
+  }
 
   // date along the bottom edge
   c.fillStyle = C.lime; c.font = F(800, 28);
@@ -397,10 +403,11 @@ function drawPost(c) {
   c.fillStyle = g; c.fillRect(0, 660, 1080, 590);
 
   // logos: YHM lockup left, Avaada right
-  pic(c, 'mark', 40, 36, 168);
-  pic(c, 'word', 214, 44, 340);
-  c.fillStyle = C.lime; c.fillRect(602, 58, 4, 128);
-  pic(c, 'avaada', 640, 52, 250);
+  // YHM and Avaada logos at equal height
+  picH(c, 'mark', 40, 42, 150);
+  picH(c, 'word', 196, 47, 140);
+  c.fillStyle = C.lime; c.fillRect(524, 54, 4, 126);
+  picH(c, 'avaada', 552, 20, 194);
   // 5th edition ribbon
   rrect(c, 912, 70, 140, 108, 18); c.fillStyle = C.lime; c.fill();
   c.fillStyle = C.ink; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -435,10 +442,11 @@ function drawStory(c) {
   for (let i = 0; i < 22; i++) drop(c, (i * 263) % 1040 + 20, (i * 389) % 1880 + 30, 16 + (i % 4) * 7, 'rgba(174,212,50,.09)');
 
   // logos
-  pic(c, 'mark', 52, 54, 190);
-  pic(c, 'word', 250, 62, 400);
-  c.fillStyle = C.lime; c.fillRect(694, 74, 4, 150);
-  pic(c, 'avaada', 732, 70, 300);
+  // YHM and Avaada logos at equal height
+  picH(c, 'mark', 44, 62, 160);
+  picH(c, 'word', 210, 67, 150);
+  c.fillStyle = C.lime; c.fillRect(564, 70, 4, 152);
+  picH(c, 'avaada', 594, 40, 208);
 
   // photo, tilted
   const s = TPL.story.slot, pcx = s.x + s.w/2, pcy = s.y + s.h/2;
